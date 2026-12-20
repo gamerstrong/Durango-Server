@@ -10,9 +10,32 @@ permissions:
 
 jobs:
   linux:
-    runs-on: ubuntu-24.04
+    if: github.event.repository.visibility == 'public'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            machine: aarch64
+            arch: arm64
+            rid: arm64
+            host: ARM64
+          - runner: ubuntu-24.04
+            machine: x86_64
+            arch: amd64
+            rid: x64
+            host: X64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
+      - name: Confirm native GitHub runner
+        run: |
+          echo "runner=${{ runner.environment }} arch=${{ runner.arch }} label=${{ matrix.runner }}"
+          uname -m
+          lscpu | grep -E '^(Architecture|Model name|CPU\(s\)):'
+          test "${{ runner.environment }}" = github-hosted
+          test "${{ runner.arch }}" = "${{ matrix.host }}"
+          test "$(uname -m)" = "${{ matrix.machine }}"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -20,7 +43,10 @@ jobs:
         with:
           global-json-file: global.json
       - name: Publish locked projects
-        run: sh dev/publish.sh "$RUNNER_TEMP/stage"
+        run: |
+          dotnet --info
+          dotnet --info | grep -E 'RID: +linux-${{ matrix.rid }}$'
+          sh dev/publish.sh "$RUNNER_TEMP/stage"
       - name: Offline checks
         run: |
           cd test-client
@@ -28,12 +54,14 @@ jobs:
             dotnet "$RUNNER_TEMP/stage/test-client/DurangoTestClient.dll" "--$suite-check"
           done
       - name: Validate Compose and build development image
+        id: image
         run: |
           docker compose -f compose.dev.yaml config -q
           docker compose -f compose.dev.yaml build
+          docker image inspect --format '{{.Os}}/{{.Architecture}}' durango-local:dev
+          test "$(docker image inspect --format '{{.Architecture}}' durango-local:dev)" = "${{ matrix.arch }}"
+      - name: Native measurements and synthetic recovery
+        run: python3 -Bu dev/native.py ${{ matrix.rid }}
       - name: Isolated regression and authenticated volume restart
-        run: python3 dev/regression.py
-      - name: Cross-build ARM64 image without execution
-        run: |
-          docker buildx build --platform linux/arm64 --load -t durango-local:arm64 .
-          test "$(docker image inspect --format '{{.Architecture}}' durango-local:arm64)" = arm64
+        if: always() && steps.image.outcome == 'success' && !cancelled()
+        run: python3 -Bu dev/regression.py
