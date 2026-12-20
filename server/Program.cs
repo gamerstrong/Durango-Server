@@ -476,17 +476,14 @@ public static class Program
             : $"[loop] target {TargetTps} tps (ใช้ timer ปกติของระบบ — tps จริงอาจต่ำกว่านี้)");
 
         // GP-07: กด Ctrl+C แล้วต้องได้เซฟก่อนตาย ไม่งั้นงานตั้งแต่ autosave ล่าสุดหาย
-        Console.CancelKeyPress += delegate(object sender, ConsoleCancelEventArgs e)
-        {
-            e.Cancel = true;                 // ขอจัดการเอง อย่าเพิ่งฆ่า process
-            Console.WriteLine();
-            Console.WriteLine("[save] กำลังปิดเซิร์ฟ — เซฟทุกอย่างก่อน...");
-            PluginManager.Instance?.DisableAll();
-            int n = world.SaveAll(force: true);
-            bool modsOk = PluginManager.Instance?.FlushStorage() ?? true;
-            Console.WriteLine($"[save] เขียนไป {n} ไฟล์ + mod storage {(modsOk ? "ครบ" : "มีบางตัวล้มเหลว")} ปิดเรียบร้อย");
-            Environment.Exit(0);
-        };
+        using var stop = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+        using var terminate = OperatingSystem.IsWindows() ? null :
+            PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                stop.Cancel();
+            });
 
         // ตรวจตารางเควสตอนเปิดเซิร์ฟ — พิมพ์ผิดใน QuestData จะทำให้เควสเงียบหายไปเฉย ๆ
         // ถ้าไม่จับตรงนี้ จะไปเจอตอนผู้เล่นเล่นค้างอยู่ครึ่งสาย (ดู docs/server/Quests.md)
@@ -511,7 +508,7 @@ public static class Program
         SaveBackup.Schedule(0.0, ServerConfig.Current.Save?.BackupOnStartup ?? true);
         try
         {
-            while (true)
+            while (!stop.IsCancellationRequested)
             {
                 // ⚠️ exception เดียวที่หลุดออกมาจากตรงนี้ = เซิร์ฟดับทั้งใบ ผู้เล่นหลุดหมด
                 // และงานตั้งแต่ autosave ล่าสุด (สูงสุด 60 วิ) หาย — จับแยกทีละระบบแล้วเล่นต่อ
@@ -605,7 +602,19 @@ public static class Program
         finally
         {
             try { PluginManager.Instance?.DisableAll(); } catch (Exception e) { Console.WriteLine($"[shutdown] mod disable failed: {e.Message}"); }
-            try { PluginManager.Instance?.FlushStorage(); } catch (Exception e) { Console.WriteLine($"[shutdown] mod storage flush failed: {e.Message}"); }
+            try
+            {
+                int expected = 1 + world.Count;
+                int written = world.SaveAll(force: true);
+                bool flushed = PluginManager.Instance?.FlushStorage() ?? true;
+                Console.WriteLine($"[shutdown] saved {written}/{expected}, mods={flushed}");
+                if (written != expected || !flushed) Environment.ExitCode = 1;
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine($"[shutdown] save failed: {e.Message}");
+                Environment.ExitCode = 1;
+            }
             try { gateway.Close(); } catch (Exception e) { Console.WriteLine($"[shutdown] gateway ปิดไม่สำเร็จ: {e.Message}"); }
             try { if (enableRadiotower) radiotower.Close(); } catch (Exception e) { Console.WriteLine($"[shutdown] radiotower ปิดไม่สำเร็จ: {e.Message}"); }
             try { gameServer.Close(); } catch (Exception e) { Console.WriteLine($"[shutdown] gameserver ปิดไม่สำเร็จ: {e.Message}"); }

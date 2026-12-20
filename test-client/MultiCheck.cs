@@ -63,10 +63,12 @@ public static class MultiCheck
         {
             string id = $"multi-{i}";
             string token = SessionClient.Fetch(host, gatewayPort, id, id);
-            if (string.IsNullOrEmpty(token))
+            id = SessionClient.LastUserId;
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(token))
             {
                 Console.WriteLine($"ขอ token ให้ {id} ไม่ได้ — ใส่ชื่อนี้ใน data/whitelist.txt หรือยัง");
-                return 1;
+                foreach (var client in clients) client.Conn.Close();
+                return 2;
             }
 
             var c = new Client { Id = id, Token = token };
@@ -74,7 +76,7 @@ public static class MultiCheck
             c.Sock.Connect(host, gamePort);
             c.Conn = new Connection(c.Sock);
 
-            c.Conn.Recv<Welcome>((m, h) => c.Welcomed = true);
+
             c.Conn.Recv<Clock>((m, h) => { });
             c.Conn.Recv<OK>((m, h) => { });
             c.Conn.Recv<Abort>((m, h) => c.Aborts++);
@@ -131,9 +133,13 @@ public static class MultiCheck
         PumpAll(clients, 400);
         foreach (Client c in clients)
         {
-            c.Conn.Send(new Auth { EntityId = c.Id, SessionToken = c.Token, ClientVersion = "5.2.1", DeviceModel = "PC" });
+            c.Welcomed = AuthenticatedSession.Login(c.Conn, c.Id, c.Token, "PC", () => c.Aborts != 0);
+            if (!c.Welcomed)
+            {
+                foreach (var client in clients) client.Conn.Close();
+                return 2;
+            }
         }
-        PumpAll(clients, 800);
         foreach (Client c in clients) c.Conn.Send(default(Ready));
         PumpAll(clients, 2000);
 

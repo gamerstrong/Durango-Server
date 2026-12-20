@@ -128,8 +128,8 @@ public static class PlayerIdStore
     private static string HashPin(string pin, string saltB64)
     {
         byte[] salt = Convert.FromBase64String(saltB64);
-        using var kdf = new Rfc2898DeriveBytes(pin, salt, PinIterations, HashAlgorithmName.SHA256);
-        return Convert.ToBase64String(kdf.GetBytes(32));
+        return Convert.ToBase64String(Rfc2898DeriveBytes.Pbkdf2(
+            pin, salt, PinIterations, HashAlgorithmName.SHA256, 32));
     }
 
     private static bool PinLooksValid(string pin) =>

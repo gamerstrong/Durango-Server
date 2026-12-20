@@ -48,11 +48,12 @@ public static class WarpAcceleratorGateCheck
         _passed = _failed = 0;
         string id = "accel-gate-" + Guid.NewGuid().ToString("N")[..8];
         string token = SessionClient.Fetch(host, gatewayPort, id, id);
-        if (string.IsNullOrEmpty(token)) { Console.WriteLine("[FAIL] ขอ session ไม่ได้"); return 2; }
+        id = SessionClient.LastUserId;
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(token)) { Console.WriteLine("[FAIL] ขอ session ไม่ได้"); return 2; }
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         socket.Connect(host, gamePort);
         var c = new Connection(socket);
-        c.Recv<Welcome>((m, h) => { }); c.Recv<Clock>((m, h) => { });
+        c.Recv<Clock>((m, h) => { });
         c.Recv<Info>((m, h) => { lock (Infos) { Infos.Add(m.Text ?? ""); } });
         c.Recv<Abort>((m, h) => _aborts++); c.Recv<OK>((m, h) => _oks++);
         c.Recv<AppearArtifact>((m, h) => _artifacts++); c.Recv<WarpAcceleratorAcquisition>((m, h) => _acquisitions++);
@@ -64,7 +65,7 @@ public static class WarpAcceleratorGateCheck
         c.Recv<WalletUpdated>((m, h) => { }); c.Recv<Recipes>((m, h) => { }); c.Recv<ArtifactBlueprints>((m, h) => { }); c.Recv<Chunk>((m, h) => { });
         c.StartReceive();
         c.Send(new GetClock { Time = Times.UnixTimeNow() }); Pump(c, 250);
-        c.Send(new Auth { EntityId = id, SessionToken = token, ClientVersion = "5.2.1", DeviceModel = "accel-gate-check" }); Pump(c, 500);
+        if (!AuthenticatedSession.Login(c, id, token, "accel-gate-check", () => _aborts != 0)) return 2;
         c.Send(default(Ready)); Pump(c, 1400);
 
         const string fake = "disabled-accelerator";

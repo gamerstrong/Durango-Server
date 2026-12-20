@@ -69,12 +69,13 @@ public static class PartyGateCheck
         _passed = _failed = 0;
         string id = "party-gate-" + Guid.NewGuid().ToString("N")[..8];
         string token = SessionClient.Fetch(host, gatewayPort, id, id);
-        if (string.IsNullOrEmpty(token)) { Console.WriteLine("[FAIL] ขอ session ไม่ได้"); return 2; }
+        id = SessionClient.LastUserId;
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(token)) { Console.WriteLine("[FAIL] ขอ session ไม่ได้"); return 2; }
 
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         socket.Connect(host, gamePort);
         var connection = new Connection(socket);
-        connection.Recv<Welcome>((m, h) => { }); connection.Recv<Clock>((m, h) => { });
+        connection.Recv<Clock>((m, h) => { });
         connection.Recv<Info>((m, h) => { lock (Infos) { Infos.Add(m.Text ?? ""); } });
         connection.Recv<Abort>((m, h) => _aborts++); connection.Recv<OK>((m, h) => _oks++);
         connection.Recv<Messages.Party>((m, h) =>
@@ -93,7 +94,7 @@ public static class PartyGateCheck
         connection.Recv<Chunk>((m, h) => { }); connection.Recv<Move>((m, h) => { });
         connection.StartReceive();
         connection.Send(new GetClock { Time = Times.UnixTimeNow() }); Pump(connection, 250);
-        connection.Send(new Auth { EntityId = id, SessionToken = token, ClientVersion = "5.2.1", DeviceModel = "party-gate-check" }); Pump(connection, 500);
+        if (!AuthenticatedSession.Login(connection, id, token, "party-gate-check", () => _aborts != 0)) return 2;
         connection.Send(default(Ready)); Pump(connection, 1600);
 
         Console.WriteLine("=== party gate check: feature ปิด (PartyAndClan=false) ===");

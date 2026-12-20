@@ -1,0 +1,39 @@
+name: Platform validation
+on:
+  pull_request:
+  push:
+    branches: [feature/platform-stabilization]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Publish locked projects
+        run: sh dev/publish.sh "$RUNNER_TEMP/stage"
+      - name: Offline checks
+        run: |
+          cd test-client
+          for suite in save world-persistence blueprint-requirements; do
+            dotnet "$RUNNER_TEMP/stage/test-client/DurangoTestClient.dll" "--$suite-check"
+          done
+      - name: Validate Compose and build development image
+        run: |
+          docker compose -f compose.dev.yaml config -q
+          docker compose -f compose.dev.yaml build
+      - name: Isolated regression and authenticated volume restart
+        run: python3 dev/regression.py
+      - name: Cross-build ARM64 image without execution
+        run: |
+          docker buildx build --platform linux/arm64 --load -t durango-local:arm64 .
+          test "$(docker image inspect --format '{{.Architecture}}' durango-local:arm64)" = arm64

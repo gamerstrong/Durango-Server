@@ -25,6 +25,7 @@ public static class SessionClient
     /// </summary>
     public static string Fetch(string host, int gatewayPort, string entityId, string name, int level = 1)
     {
+        LastUserId = null;
         string playerJson =
             "{\"player_info\":{\"player_entity_id\":\"" + Escape(entityId) + "\"," +
             "\"player_name\":\"" + Escape(name) + "\"," +
@@ -48,7 +49,7 @@ public static class SessionClient
             // [4 ก.ย. 2026] gateway ผูก token กับ user_id ที่มันออกให้ (id ที่ไม่มีเซฟ = ตัวละคร local ⇒ ได้ id ใหม่)
             // ตัวเทสต้อง Auth ด้วย id นี้ ไม่ใช่ id ที่ตัวเองตั้งมา ไม่งั้นโดน "token เป็นของคนอื่น"
             LastUserId = ReadJsonString(reply, "user_id");
-            Console.WriteLine($"[session] ได้ token จาก {url} (…{token.Substring(Math.Max(0, token.Length - 6))}) user_id={LastUserId ?? "(ไม่มี)"}");
+            Console.WriteLine("[session] Received gateway session");
             return token;
         }
         catch (Exception e)

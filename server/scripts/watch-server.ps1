@@ -12,7 +12,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 if (-not $Exe) {
-    $Exe = Join-Path $PSScriptRoot "..\bin\Release\net9.0\DurangoServer.exe"
+    $Exe = Join-Path $PSScriptRoot "..\bin\Release\net10.0\DurangoServer.exe"
 }
 $Exe = [IO.Path]::GetFullPath($Exe)
 if (-not (Test-Path $Exe)) {

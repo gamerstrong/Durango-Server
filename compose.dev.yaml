@@ -1,0 +1,14 @@
+services:
+  server:
+    build: .
+    image: durango-local:dev
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 45s
+    volumes:
+      - saves:/home/app/saves
+      - config:/home/app/config
+volumes:
+  saves:
+  config:

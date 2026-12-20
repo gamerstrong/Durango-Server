@@ -63,7 +63,9 @@ public static class RestartPersistenceCheck
 
     private static Process StartServer(string root, string saves, int gamePort, int gatewayPort)
     {
-        string dll = Path.Combine(root, "server", "bin", "Debug", "net9.0", "DurangoServer.dll");
+        string dll = Path.Combine(root, "server", "bin",
+            new DirectoryInfo(AppContext.BaseDirectory).Parent.Name,
+            new DirectoryInfo(AppContext.BaseDirectory).Name, "DurangoServer.dll");
         if (!File.Exists(dll)) throw new FileNotFoundException("ไม่พบ DurangoServer.dll — build server ก่อน", dll);
         var psi = new ProcessStartInfo("dotnet")
         {
