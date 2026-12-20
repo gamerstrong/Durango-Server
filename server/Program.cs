@@ -505,6 +505,7 @@ public static class Program
         double lastModsTickAt = 0.0;    // ระบบ mod: ไว้คำนวณ deltaSeconds ให้ OnTick
 
         // แบ็กอัพเซฟตามรอบ (config → Save) · BackupOnStartup = มีจุดย้อนกลับตั้งแต่เพิ่งเปิดเซิร์ฟ
+        using var probe = BenchmarkProbe.Open();
         SaveBackup.Schedule(0.0, ServerConfig.Current.Save?.BackupOnStartup ?? true);
         try
         {
@@ -524,6 +525,7 @@ public static class Program
                 nextTickAt += tickMs;
                 double now = clock.Elapsed.TotalMilliseconds;
                 double delay = nextTickAt - now;
+                long waitStart = probe == null ? 0 : Stopwatch.GetTimestamp();
                 if (delay >= 1.0)
                 {
                     Thread.Sleep((int)delay);
@@ -537,6 +539,8 @@ public static class Program
                     // ตามไม่ทัน — รีเซ็ตฐานเวลา ไม่ให้หนี้เวลาสะสมแล้วไล่ยิงรัว
                     nextTickAt = now;
                 }
+
+                probe?.Slept(waitStart);
 
                 // แก้ config.json ระหว่างเซิร์ฟรันแล้วมีผลทันที (ตรวจไฟล์ทุก 5 วินาที)
                 SafeProcess("config-reload", () => ServerConfig.Tick(now / 1000.0));
@@ -558,7 +562,9 @@ public static class Program
                     lastSaveAt = now;
                     SafeProcess("autosave", () =>
                     {
+                        long saveStart = probe == null ? 0 : Stopwatch.GetTimestamp();
                         int n = world.SaveAll();
+                        probe?.Saved(saveStart, n);
                         if (n > 0)
                         {
                             Console.WriteLine($"[save] autosave {n} ไฟล์");
@@ -597,6 +603,7 @@ public static class Program
                     ticksSincePanelUpdate = 0;
                     lastPanelUpdateAt = now;
                 }
+                probe?.EndTick(world.Count);
             }
         }
         finally

@@ -142,6 +142,11 @@ public static class Program
 
     public static void Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--capacity")
+        {
+            Environment.ExitCode = Capacity.Run(args);
+            return;
+        }
         if (args.Length == 1 && args[0] is "--health-check" or "--ready-check" or "--account-check")
         {
             Environment.ExitCode = DevelopmentChecks.Run(args[0]);
